@@ -17,7 +17,10 @@ const INFO = [
 
 export default function Contact() {
   const [form, setForm] = useState<FormState>({ name: "", email: "", phone: "", country: "", type: "", scope: "", msg: "" });
+  const [website, setWebsite] = useState(""); // honeypot
   const [sent, setSent] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
   const h = useSR();
   const { isMobile, isTablet } = useBreakpoint();
   const narrow = isMobile || isTablet;
@@ -33,6 +36,30 @@ export default function Contact() {
   const set = (k: keyof FormState) =>
     (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
       setForm((prev) => ({ ...prev, [k]: e.target.value }));
+
+  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (sending) return;
+    setSending(true);
+    setError("");
+    const fallback = "We couldn't send your enquiry.";
+    try {
+      const res = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...form, website }),
+      });
+      if (res.ok) {
+        setSent(true);
+      } else {
+        const body = await res.json().catch(() => null);
+        setError(body?.error || fallback);
+      }
+    } catch {
+      setError(fallback);
+    }
+    setSending(false);
+  };
 
   return (
     <section id="contact" style={{ background: "var(--cream)", padding: secPad }}>
@@ -117,7 +144,7 @@ export default function Contact() {
               </div>
             ) : (
               <form
-                onSubmit={(e) => { e.preventDefault(); setSent(true); }}
+                onSubmit={submit}
                 style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 20 }}
               >
                 {([
@@ -155,13 +182,26 @@ export default function Contact() {
                   />
                 </div>
 
+                {/* Honeypot: off-screen, ignored by people and screen readers */}
+                <div aria-hidden="true" style={{ position: "absolute", left: -9999, width: 1, height: 1, overflow: "hidden" }}>
+                  <input type="text" name="website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+                </div>
+
                 <div style={{ gridColumn: "1 / -1" }}>
+                  {error && (
+                    <p role="alert" className="f-sans" style={{ fontSize: 14, lineHeight: 1.65, color: "#b3261e", marginBottom: 16 }}>
+                      {error} You can also reach us at{" "}
+                      <a href="mailto:info@aceshcg.com" style={{ textDecoration: "underline" }}>info@aceshcg.com</a> or on{" "}
+                      <a href="https://wa.me/254726016630" target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>WhatsApp</a>.
+                    </p>
+                  )}
                   <button
                     type="submit"
+                    disabled={sending}
                     className="f-sans font-medium uppercase text-white hover:opacity-90 transition-opacity duration-300"
-                    style={{ width: "100%", height: 56, fontSize: 11, letterSpacing: "0.18em", background: "var(--g)", border: "none", cursor: "pointer" }}
+                    style={{ width: "100%", height: 56, fontSize: 11, letterSpacing: "0.18em", background: "var(--g)", border: "none", cursor: sending ? "wait" : "pointer", opacity: sending ? 0.7 : undefined }}
                   >
-                    Submit Enquiry
+                    {sending ? "Sending…" : "Submit Enquiry"}
                   </button>
                 </div>
               </form>
